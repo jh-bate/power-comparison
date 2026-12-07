@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power meter check</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface: #ffffff; --panel: #f6f6f6; --text: #191919; --text-2: #666666; --grid: #e6e6e6; --line: #d4d4d4;
+    --series-1: #257de0; --series-2: #f47230; --accent: #257de0; --accent-text: #ffffff; --danger: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface: #191919; --panel: #232323; --text: #efefef; --text-2: #9c9c9c; --grid: #2e2e2e; --line: #3a3a3a;
+      --series-1: #338ced; --series-2: #e76624; --accent: #338ced; --accent-text: #0d0d0d; --danger: #f2877f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 24px 0 8px; }
+  p.lead { color: var(--text-2); margin: 0 0 16px; max-width: 70ch; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  label.file { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  input[type=file], input[type=number] { font: inherit; color: var(--text); background: var(--surface);
+         border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; }
+  input[type=number] { max-width: 120px; }
+  .opt { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 4px; }
+  .opt input { margin-top: 4px; }
+  .opt small, small.hint { color: var(--text-2); display: block; font-weight: 400; }
+  details { margin: 12px 0 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  .adv { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
+  .adv label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+  button, a.btn { font: inherit; font-weight: 600; background: var(--accent); color: var(--accent-text); border: 0;
+         border-radius: 8px; padding: 9px 18px; cursor: pointer; text-decoration: none; display: inline-block; }
+  button:disabled { opacity: .5; cursor: progress; }
+  a.btn.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #status { min-height: 1.5em; margin: 10px 0 0; color: var(--text-2); }
+  #status.err { color: var(--danger); font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 8px 0 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tl { color: var(--text-2); font-size: 13px; }
+  .tv { font-size: 26px; font-weight: 700; line-height: 1.2; margin: 2px 0; }
+  .ts { color: var(--text-2); font-size: 12.5px; }
+  #read-note { max-width: 80ch; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; margin-top: 12px; }
+  @media (max-width: 480px) { .charts { grid-template-columns: 1fr; } }
+  figure.chart { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 10px 4px; }
+  figure.chart figcaption { font-weight: 600; margin: 0 4px 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 4px 2px; font-size: 12.5px; color: var(--text-2); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .legend i.line { width: 16px; height: 3px; border-radius: 2px; vertical-align: 3px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg .grid { stroke: var(--grid); stroke-width: 1; }
+  svg .axis { stroke: var(--line); stroke-width: 1; }
+  svg .tick { fill: var(--text-2); font-size: 11px; }
+  svg .axlabel { fill: var(--text-2); font-size: 12px; }
+  svg .ref { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 2 4; }
+  svg .series { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+  svg .vline { stroke-width: 1.5; stroke-dasharray: 5 4; }
+  svg .cross { stroke: var(--text-2); stroke-width: 1; }
+  svg .dot { stroke: var(--surface); stroke-width: 1.5; }
+  .tip { position: fixed; z-index: 10; pointer-events: none; background: var(--text); color: var(--surface);
+         padding: 6px 9px; border-radius: 6px; font-size: 12px; white-space: pre; line-height: 1.4; }
+  pre#report { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto;
+         font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  table { border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 4px 12px; text-align: right; }
+  th { color: var(--text-2); font-weight: 600; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; }
+  footer { margin-top: 32px; color: var(--text-2); font-size: 13px; max-width: 80ch; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Power meter check</h1>
+  <p class="lead">Compare a crank power meter against a smart trainer from two exported ride files (.fit or .csv). It reports the difference between them, whether that difference is constant, and how far apart in time the two devices record. Everything runs in your browser; your files are not uploaded anywhere.</p>
+
+  <section class="card" aria-labelledby="h-files">
+    <h2 id="h-files" style="margin-top:0">1. Ride files</h2>
+    <div class="grid2">
+      <label class="file">Trainer file (reference)
+        <input type="file" id="f-ref" accept=".fit,.csv">
+      </label>
+      <label class="file">Crank power meter file (being tested)
+        <input type="file" id="f-test" accept=".fit,.csv">
+      </label>
+    </div>
+    <details>
+      <summary>Add a second session with the head units swapped (optional)</summary>
+      <p class="hint" style="color:var(--text-2);margin:8px 0">Record the same warm-up again, but this time the head unit that recorded the trainer records the crank, and the other way round. The two sessions together separate real device lag from clock and timezone offsets.</p>
+      <div class="grid2">
+        <label class="file">Trainer file, session 2
+          <input type="file" id="f-ref2" accept=".fit,.csv">
+        </label>
+        <label class="file">Crank file, session 2
+          <input type="file" id="f-test2" accept=".fit,.csv">
+        </label>
+      </div>
+    </details>
+
+    <h2>2. Options</h2>
+    <label class="opt">
+      <input type="checkbox" id="o-align">
+      <span>Align files first
+        <small>Turn on when the two devices' timestamps differ by more than about 30 seconds, for example different timezones or a wrong clock. It matches the shape of the two power traces to find the offset.</small></span>
+    </label>
+    <details>
+      <summary>Advanced settings</summary>
+      <div class="adv">
+        <label>Largest offset to search (hours)<input type="number" id="o-maxoff" value="26" min="0" step="1"></label>
+        <label>Fine lag search, ± seconds<input type="number" id="o-maxlag" value="30" min="5" step="5"></label>
+        <label>Steady window length (s)<input type="number" id="o-window" value="30" min="10" step="5"></label>
+        <label>Max power variation in a window (%)<input type="number" id="o-cv" value="8" min="1" step="1"></label>
+        <label>Minimum power (W)<input type="number" id="o-minpower" value="60" min="0" step="10"></label>
+        <label>Minimum cadence (rpm)<input type="number" id="o-mincad" value="30" min="0" step="5"></label>
+      </div>
+    </details>
+    <p style="margin:16px 0 0"><button id="run" type="button">Compare</button></p>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="results" hidden aria-labelledby="h-res">
+    <h2 id="h-res">Results</h2>
+    <div class="tiles" id="tiles"></div>
+    <p id="read-note"></p>
+    <div class="charts" id="charts"></div>
+
+    <details open style="margin-top:20px">
+      <summary>Full report</summary>
+      <pre id="report"></pre>
+    </details>
+    <details>
+      <summary>Table of steady-state windows</summary>
+      <table id="wtable">
+        <thead><tr><th>Elapsed (min)</th><th>Trainer (W)</th><th>Crank (W)</th><th>Ratio</th><th>Cadence (rpm)</th><th>Variation, trainer (%)</th><th>Variation, crank (%)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </details>
+    <div class="actions">
+      <a class="btn secondary" id="dl-summary" href="#">Download report (.txt)</a>
+      <a class="btn secondary" id="dl-windows" href="#">Download windows (.csv)</a>
+    </div>
+  </section>
+
+  <footer>
+    Notes: the two devices' nominal accuracies (about ±1% for the crank and ±2% for the trainer) are not reference standards, so this shows how well they agree, not which one is right. A crank meter normally reads a little above a rear-wheel trainer because of drivetrain loss. Set the head units to 1-second recording, not smart recording, and use the trainer in free-ride or slope mode, not ERG, for sprints.
+  </footer>
+</div>
+<script>
+/* core.js - power meter vs trainer comparison. Pure functions, no DOM.
+ * Works in the browser (window.PC) and in Node (require). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PC = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const FIT_EPOCH = 631065600; // 1989-12-31 00:00:00 UTC in Unix seconds
+
+  /* ---------------------------------------------------------------- helpers */
+  const isNum = Number.isFinite;
+  const fx = (x, d) => (isNum(x) ? x.toFixed(d) : 'nan');
+  const sg = (x, d) => (isNum(x) ? (x >= 0 ? '+' : '') + x.toFixed(d) : 'nan');
+  const pct = (r) => (r - 1) * 100;
+  const pad = (s, n) => String(s).padStart(n, ' ');
+
+  function sortedFinite(a) {
+    const b = [];
+    for (let i = 0; i < a.length; i++) if (isNum(a[i])) b.push(a[i]);
+    return b.sort((x, y) => x - y);
+  }
+  function median(a) {
+    const b = sortedFinite(a), n = b.length;
+    if (!n) return NaN;
+    return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2;
+  }
+  function quantile(a, q) {
+    const b = sortedFinite(a), n = b.length;
+    if (!n) return NaN;
+    const p = (n - 1) * q, lo = Math.floor(p), hi = Math.ceil(p);
+    return b[lo] + (b[hi] - b[lo]) * (p - lo);
+  }
+  function mean(a) {
+    let s = 0, n = 0;
+    for (let i = 0; i < a.length; i++) if (isNum(a[i])) { s += a[i]; n++; }
+    return n ? s / n : NaN;
+  }
+  function std(a, ddof) {
+    const m = mean(a);
+    let s = 0, n = 0;
+    for (let i = 0; i < a.length; i++) if (isNum(a[i])) { s += (a[i] - m) ** 2; n++; }
+    return n - ddof > 0 ? Math.sqrt(s / (n - ddof)) : NaN;
+  }
+  function theilSlopes(y, x) {
+    const sl = [];
+    for (let i = 0; i < x.length; i++)
+      for (let j = i + 1; j < x.length; j++)
+        if (x[j] !== x[i]) sl.push((y[j] - y[i]) / (x[j] - x[i]));
+    const slope = median(sl);
+    return { slope, intercept: median(y) - slope * median(x) };
+  }
+
+  /* ------------------------------------------------------------ FIT decoder */
+  function decodeFit(buf) {
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+    if (u8.length < 12 || String.fromCharCode(u8[8], u8[9], u8[10], u8[11]) !== '.FIT')
+      throw new Error('not a FIT file');
+    const hsize = u8[0];
+    const dsize = dv.getUint32(4, true);
+    const end = Math.min(u8.length, hsize + dsize);
+    let pos = hsize, lastTs = null;
+    const defs = {}, T = [], P = [], C = [];
+    try {
+      while (pos < end) {
+        const hdr = u8[pos++];
+        const compressed = (hdr & 0x80) !== 0;
+        if (!compressed && (hdr & 0x40)) { // definition message
+          const local = hdr & 0x0f, hasDev = (hdr & 0x20) !== 0;
+          const little = u8[pos + 1] !== 1;
+          const gmn = dv.getUint16(pos + 2, little);
+          const nf = u8[pos + 4];
+          pos += 5;
+          const fields = [];
+          for (let i = 0; i < nf; i++) { fields.push([u8[pos], u8[pos + 1]]); pos += 3; }
+          let devSize = 0;
+          if (hasDev) {
+            const nd = u8[pos++];
+            for (let i = 0; i < nd; i++) { devSize += u8[pos + 1]; pos += 3; }
+          }
+          defs[local] = { gmn, little, fields, devSize };
+          continue;
+        }
+        let local, off = null;
+        if (compressed) { local = (hdr >> 5) & 3; off = hdr & 0x1f; } else local = hdr & 0x0f;
+        const d = defs[local];
+        if (!d) throw new Error('data message before its definition');
+        let ts = null;
+        if (off !== null && lastTs !== null) {
+          const low = lastTs % 32, base = lastTs - low;
+          ts = off >= low ? base + off : base + off + 32;
+          lastTs = ts;
+        }
+        let power = null, cad = null;
+        for (const [num, size] of d.fields) {
+          if (size === 1 || size === 2 || size === 4) {
+            const val = size === 1 ? dv.getUint8(pos) : size === 2 ? dv.getUint16(pos, d.little) : dv.getUint32(pos, d.little);
+            const invalid = val === (size === 1 ? 0xff : size === 2 ? 0xffff : 0xffffffff);
+            if (num === 253 && size === 4 && val >= 0x10000000) { ts = lastTs = val; }
+            else if (d.gmn === 20 && !invalid) {
+              if (num === 7) power = val;
+              else if (num === 4) cad = val;
+            }
+          }
+          pos += size;
+        }
+        pos += d.devSize;
+        if (d.gmn === 20 && ts !== null && (power !== null || cad !== null)) {
+          T.push(ts + FIT_EPOCH); P.push(power === null ? NaN : power); C.push(cad === null ? NaN : cad);
+        }
+      }
+    } catch (e) {
+      if (!T.length) throw e; // keep whatever was read before a truncated tail
+    }
+    if (!T.length) throw new Error('no power/cadence records found');
+    return { t: T, power: P, cadence: C };
+  }
+
+  function decodeCsv(text) {
+    const rows = text.replace(/\r/g, '').split('\n').filter((l) => l.trim().length);
+    const head = rows[0].split(',').map((s) => s.trim().toLowerCase());
+    const ti = ['timestamp', 'time', 't'].map((n) => head.indexOf(n)).find((i) => i >= 0);
+    const pi = head.indexOf('power'), ci = head.indexOf('cadence');
+    if (ti === undefined || pi < 0) throw new Error("CSV needs 'timestamp' and 'power' columns");
+    const T = [], P = [], C = [];
+    for (let i = 1; i < rows.length; i++) {
+      const c = rows[i].split(',');
+      let t = Number(c[ti]);
+      if (!isNum(t)) t = Date.parse(c[ti]) / 1000;
+      if (!isNum(t)) continue;
+      T.push(t);
+      P.push(c[pi] === '' ? NaN : Number(c[pi]));
+      C.push(ci >= 0 && c[ci] !== '' ? Number(c[ci]) : NaN);
+    }
+    return { t: T, power: P, cadence: C };
+  }
+
+  /** raw: {t,power,cadence} arrays -> sorted, de-duplicated typed arrays */
+  function cleanActivity(raw) {
+    const idx = raw.t.map((_, i) => i).filter((i) => isNum(raw.t[i]));
+    idx.sort((a, b) => raw.t[a] - raw.t[b]);
+    const t = [], power = [], cadence = [];
+    for (const i of idx) {
+      if (t.length && t[t.length - 1] === raw.t[i]) { // keep last duplicate
+        power[power.length - 1] = raw.power[i]; cadence[cadence.length - 1] = raw.cadence[i];
+      } else { t.push(raw.t[i]); power.push(raw.power[i]); cadence.push(raw.cadence[i]); }
+    }
+    return { t: Float64Array.from(t), power: Float64Array.from(power), cadence: Float64Array.from(cadence) };
+  }
+
+  function loadActivity(name, buf) {
+    const raw = /\.csv$/i.test(name) ? decodeCsv(new TextDecoder().decode(buf)) : decodeFit(buf);
+    return cleanActivity(raw);
+  }
+
+  /* ------------------------------------------------------------- resampling */
+  function resample(act, col, grid, maxGap) {
+    const t = [], y = [];
+    for (let i = 0; i < act.t.length; i++) if (isNum(act[col][i])) { t.push(act.t[i]); y.push(act[col][i]); }
+    const out = new Float64Array(grid.length).fill(NaN);
+    const n = t.length;
+    if (n < 2) return out;
+    for (let k = 0; k < grid.length; k++) {
+      const g = grid[k];
+      if (g < t[0] || g > t[n - 1]) continue;
+      let lo = 0, hi = n; // first index with t[idx] >= g
+      while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < g) lo = m + 1; else hi = m; }
+      const i = Math.min(Math.max(lo, 1), n - 1);
+      if (t[i] - t[i - 1] > maxGap) continue;
+      out[k] = y[i - 1] + ((y[i] - y[i - 1]) * (g - t[i - 1])) / (t[i] - t[i - 1]);
+    }
+    return out;
+  }
+
+  function actRange(a) { return [a.t[0], a.t[a.t.length - 1]]; }
+
+  function fillCenter(a) {
+    const m = mean(a);
+    for (let i = 0; i < a.length; i++) if (!isNum(a[i])) a[i] = m;
+    const m2 = mean(a);
+    for (let i = 0; i < a.length; i++) a[i] -= m2;
+    return a;
+  }
+
+  /* ------------------------------------------------------------ fine lag */
+  function estimateShift(ref, test, maxLag, dt) {
+    dt = dt || 0.1;
+    const [r0, r1] = actRange(ref), [s0, s1] = actRange(test);
+    const t0 = Math.max(r0, s0) + maxLag, t1 = Math.min(r1, s1) - maxLag;
+    if (t1 - t0 < 120)
+      throw new Error('Files overlap by less than ~2 minutes (plus the search window); check they cover the same ride, or reduce max lag.');
+    const start = t0 - maxLag, stop = t1 + maxLag;
+    const n = Math.ceil((stop - start) / dt);
+    const grid = new Float64Array(n);
+    for (let i = 0; i < n; i++) grid[i] = start + i * dt;
+    const a = fillCenter(resample(ref, 'power', grid, 5));
+    const b = fillCenter(resample(test, 'power', grid, 5));
+    const ca = new Float64Array(n + 1), cb = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) { ca[i + 1] = ca[i] + a[i] * a[i]; cb[i + 1] = cb[i] + b[i] * b[i]; }
+    const K = Math.round(maxLag / dt);
+    const lags = new Float64Array(2 * K + 1), r = new Float64Array(2 * K + 1);
+    for (let q = -K; q <= K; q++) {
+      let dot = 0, ea, eb;
+      if (q >= 0) { // test[q:] vs ref[:n-q]
+        for (let i = 0; i < n - q; i++) dot += b[i + q] * a[i];
+        ea = ca[n - q]; eb = cb[n] - cb[q];
+      } else {      // test[:n+q] vs ref[-q:]
+        for (let i = 0; i < n + q; i++) dot += b[i] * a[i - q];
+        ea = ca[n] - ca[-q]; eb = cb[n + q];
+      }
+      const den = Math.sqrt(ea * eb);
+      lags[q + K] = q * dt;
+      r[q + K] = den > 0 ? dot / den : 0;
+    }
+    let best = 0;
+    for (let i = 1; i < r.length; i++) if (r[i] > r[best]) best = i;
+    let delta = 0;
+    if (best > 0 && best < r.length - 1) {
+      const den = r[best - 1] - 2 * r[best] + r[best + 1];
+      if (den !== 0) delta = (0.5 * (r[best - 1] - r[best + 1])) / den;
+    }
+    return { shift: (best - K + delta) * dt, lags, r, rmax: r[best] };
+  }
+
+  /* --------------------------------------------------------- coarse align */
+  function coarseAlign(ref, test, maxOffset) {
+    function series(a) {
+      const t0 = Math.ceil(a.t[0]), t1 = Math.floor(a.t[a.t.length - 1]);
+      const grid = new Float64Array(t1 - t0 + 1);
+      for (let i = 0; i < grid.length; i++) grid[i] = t0 + i;
+      return { t0, y: fillCenter(resample(a, 'power', grid, 5)) };
+    }
+    const A = series(ref), B = series(test), a = A.y, b = B.y;
+    const na = a.length, nb = b.length;
+    const ca = new Float64Array(na + 1), cb = new Float64Array(nb + 1);
+    for (let i = 0; i < na; i++) ca[i + 1] = ca[i] + a[i] * a[i];
+    for (let i = 0; i < nb; i++) cb[i + 1] = cb[i] + b[i] * b[i];
+    const minOv = Math.max(120, Math.floor(0.5 * Math.min(na, nb)));
+    let bestR = -Infinity, bestD = null;
+    for (let d = -(na - 1); d <= nb - 1; d++) {
+      const lo = Math.max(0, -d), hi = Math.min(na, nb - d);
+      if (hi - lo < minOv) continue;
+      if (Math.abs(d + B.t0 - A.t0) > maxOffset) continue;
+      let dot = 0;
+      for (let i = lo; i < hi; i++) dot += a[i] * b[i + d];
+      const ea = ca[hi] - ca[lo], eb = cb[hi + d] - cb[lo + d];
+      if (ea <= 0 || eb <= 0) continue;
+      const rr = dot / Math.sqrt(ea * eb);
+      if (rr > bestR) { bestR = rr; bestD = d; }
+    }
+    if (bestD === null) throw new Error('Align: no offset within the allowed range gives enough overlap');
+    return { shift: bestD + B.t0 - A.t0, r: bestR };
+  }
+
+  /* ------------------------------------------------------------- analysis */
+  function alignedSeries(ref, test, shift) {
+    const t0 = Math.ceil(ref.t[0]), t1 = Math.floor(ref.t[ref.t.length - 1]);
+    const n = t1 - t0 + 1;
+    const tg = new Float64Array(n), tgs = new Float64Array(n);
+    for (let i = 0; i < n; i++) { tg[i] = t0 + i; tgs[i] = t0 + i + shift; }
+    const pRef = resample(ref, 'power', tg, 3), pTest = resample(test, 'power', tgs, 3);
+    const cRef = resample(ref, 'cadence', tg, 3), cTest = resample(test, 'cadence', tgs, 3);
+    const cad = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = [cRef[i], cTest[i]].filter(isNum);
+      cad[i] = v.length ? (v.length > 1 ? (v[0] + v[1]) / 2 : v[0]) : NaN;
+    }
+    return { tg, pRef, pTest, cad };
+  }
+
+  function buildWindows(S, o) {
+    const rows = [];
+    const W = o.window;
+    for (let s = 0; s + W <= S.tg.length; s += W) {
+      const a = [], b = [], c = [];
+      for (let i = s; i < s + W; i++) {
+        if (isNum(S.pRef[i]) && isNum(S.pTest[i])) { a.push(S.pRef[i]); b.push(S.pTest[i]); }
+        if (isNum(S.cad[i])) c.push(S.cad[i]);
+      }
+      if (a.length < 0.9 * W) continue;
+      const ma = mean(a), mb = mean(b);
+      if (ma < o.minPower || mb <= 0) continue;
+      const cva = std(a, 0) / ma, cvb = std(b, 0) / mb;
+      if (Math.max(cva, cvb) > o.cv) continue;
+      const mc = c.length ? mean(c) : NaN;
+      if (isNum(mc) && mc < o.minCadence) continue;
+      rows.push({ start_s: S.tg[s] - S.tg[0], elapsed_min: (S.tg[s] - S.tg[0]) / 60, ref_w: ma, test_w: mb,
+                  ratio: mb / ma, cadence: mc, cv_ref: cva, cv_test: cvb });
+    }
+    return rows;
+  }
+
+  function peakTable(S, durations) {
+    function best(p, d) {
+      let m = -Infinity, bad = 0, sum = 0;
+      for (let i = 0; i < p.length; i++) {
+        if (!isNum(p[i])) bad++; else sum += p[i];
+        if (i >= d) { if (!isNum(p[i - d])) bad--; else sum -= p[i - d]; }
+        if (i >= d - 1 && bad === 0 && sum / d > m) m = sum / d;
+      }
+      return m;
+    }
+    return (durations || [1, 5, 10, 20]).map((d) => {
+      const pr = best(S.pRef, d), pt = best(S.pTest, d);
+      return { d, ref: pr, test: pt, ratio: pr > 0 ? pt / pr : NaN };
+    });
+  }
+
+  function binLabel(lo, hi) { return '(' + lo + ', ' + (hi >= 1e5 ? 'inf' : hi) + ']'; }
+  function groupBy(rows, key, edges) {
+    const out = [];
+    for (let k = 0; k < edges.length - 1; k++) {
+      const g = rows.filter((r) => isNum(r[key]) && r[key] > edges[k] && r[key] <= edges[k + 1]);
+      if (g.length) out.push({ label: binLabel(edges[k], edges[k + 1]), rows: g });
+    }
+    return out;
+  }
+
+  function analyse(ref, test, shift, o, lines) {
+    const S = alignedSeries(ref, test, shift);
+    const W = buildWindows(S, o);
+    const res = { S, windows: W, stats: null, peaks: peakTable(S) };
+    lines.push('', '=== ACCURACY (steady-state windows) ===');
+    lines.push(`Windows: ${o.window}s, coefficient of variation <= ${Math.round(o.cv * 100)}%, mean power >= ${fx(o.minPower, 0)} W`);
+    if (W.length < 3) {
+      lines.push(`Only ${W.length} usable window(s). Do longer steady blocks (3-5 min each) or relax the window / variation settings.`);
+      return res;
+    }
+    const refW = W.map((w) => w.ref_w), testW = W.map((w) => w.test_w), ratios = W.map((w) => w.ratio);
+    const med = median(ratios);
+    const wtd = testW.reduce((a, b) => a + b, 0) / refW.reduce((a, b) => a + b, 0);
+    const st = { n: W.length, median: med, weighted: wtd, sd: std(ratios, 1), q1: quantile(ratios, 0.25), q3: quantile(ratios, 0.75),
+                 pmin: Math.min(...refW), pmax: Math.max(...refW) };
+    res.stats = st;
+    lines.push(`Usable windows: ${st.n}  (power range ${fx(st.pmin, 0)}-${fx(st.pmax, 0)} W)`);
+    lines.push(`Crank vs trainer, median window ratio: ${fx(med, 4)}  (${sg(pct(med), 2)}%)`);
+    lines.push(`Crank vs trainer, power-weighted ratio: ${fx(wtd, 4)}  (${sg(pct(wtd), 2)}%)`);
+    lines.push(`Window-to-window scatter (1 SD of ratio): ${fx(st.sd * 100, 2)}%  (IQR ${sg(pct(st.q1), 2)}% to ${sg(pct(st.q3), 2)}%)`);
+
+    if (st.pmax - st.pmin >= 50 && W.length >= 4) {
+      const { slope, intercept } = theilSlopes(testW, refW);
+      st.fit = { slope, intercept };
+      lines.push('', `Linearity fit (robust): crank = ${fx(slope, 4)} x trainer ${sg(intercept, 1)} W`);
+      for (const p of [100, 200, 300, 400, 500, 700])
+        if (st.pmin * 0.9 <= p && p <= st.pmax * 1.1) {
+          const rr = (slope * p + intercept) / p;
+          lines.push(`   at ${pad(p, 3)} W trainer -> crank reads ${fx(rr, 4)} (${sg(pct(rr), 2)}%)`);
+        }
+      lines.push(Math.abs(slope / med - 1) > 0.01
+        ? '   Slope differs from the overall ratio by >1%: the error changes with power level, which a constant drivetrain loss would not do.'
+        : '   Slope matches the overall ratio: the difference is a constant scale factor, not a power-dependent error.');
+    }
+
+    lines.push('', 'By trainer power:');
+    for (const g of groupBy(W, 'ref_w', [0, 100, 150, 200, 250, 300, 350, 400, 500, 600, 800, 1e5])) {
+      const m = median(g.rows.map((r) => r.ratio));
+      lines.push(`   ${pad(g.label, 14)} W  n=${pad(g.rows.length, 3)}  median ratio ${fx(m, 4)} (${sg(pct(m), 2)}%)`);
+    }
+    if (W.filter((w) => isNum(w.cadence)).length >= 4) {
+      lines.push('', 'By cadence (confounded with power level unless you held power constant):');
+      const ce = []; for (let c = 0; c <= 180; c += 20) ce.push(c);
+      for (const g of groupBy(W, 'cadence', ce)) {
+        const m = median(g.rows.map((r) => r.ratio));
+        lines.push(`   ${pad(g.label, 12)} rpm  n=${pad(g.rows.length, 3)}  median ratio ${fx(m, 4)} (${sg(pct(m), 2)}%)`);
+      }
+    }
+    const em = W.map((w) => w.elapsed_min);
+    if (W.length >= 6 && Math.max(...em) - Math.min(...em) >= 15) {
+      const { slope } = theilSlopes(ratios, em);
+      st.driftPer10 = slope * 10 * 100;
+      lines.push('', `Drift over the session: ${sg(st.driftPer10, 2)}% per 10 min (zero-offset or temperature drift shows up here, mostly at low power)`);
+    }
+    lines.push('', '=== PEAK POWER (whole file, after alignment) ===', '   duration   trainer     crank    ratio');
+    for (const p of res.peaks)
+      lines.push(`   ${pad(p.d, 4)} s   ${pad(fx(p.ref, 0), 7)} W ${pad(fx(p.test, 0), 7)} W   ${fx(p.ratio, 3)}`);
+    lines.push("   (1 s peaks are smeared by per-revolution averaging and 1 Hz recording, and by the trainer's own smoothing; differences are larger here than in steady state.)");
+    return res;
+  }
+
+  /* ------------------------------------------------------------ orchestration */
+  function findShift(ref, test, o, lines, label) {
+    label = label || '';
+    let coarse = 0, t2 = test;
+    if (o.align) {
+      const c = coarseAlign(ref, test, o.maxOffsetH * 3600);
+      coarse = c.shift;
+      const hours = coarse / 3600;
+      lines.push(`${label}Coarse alignment: crank timestamps are ${sg(coarse, 0)} s (${sg(hours, 2)} h) from the trainer's (correlation ${fx(c.r, 3)})`);
+      const near = Math.round(hours * 2) / 2;
+      if (Math.abs(coarse) > 60 && Math.abs(coarse - near * 3600) < 15)
+        lines.push(`   That is within 15 s of ${sg(near, 1)} h, which looks like a timezone/local-time setting; the remaining ${sg(coarse - near * 3600, 1)} s is clock offset plus lag.`);
+      if (c.r < 0.7) lines.push('   WARNING: weak match. Check both files cover the same ride.');
+      t2 = { t: test.t.map((v) => v - coarse), power: test.power, cadence: test.cadence };
+    }
+    let f;
+    try { f = estimateShift(ref, t2, o.maxLag); }
+    catch (e) {
+      if (!o.align) throw new Error(e.message + ' If the two devices have different timezones or clocks, turn on "Align files first".');
+      throw e;
+    }
+    return { total: coarse + f.shift, fine: f.shift, coarse, lags: f.lags, r: f.r, rmax: f.rmax };
+  }
+
+  function describe(a, name, lines) {
+    const dts = [];
+    for (let i = 1; i < a.t.length; i++) dts.push(a.t[i] - a.t[i - 1]);
+    const med = median(dts);
+    const dur = (a.t[a.t.length - 1] - a.t[0]) / 60;
+    const present = a.power.filter(isNum).length / a.power.length;
+    lines.push(`${name}: ${a.t.length} records, ${fx(dur, 1)} min, median sample interval ${fx(med, 2)} s, power present ${Math.round(present * 100)}%`);
+    if (med > 1.5) lines.push(`   WARNING: ${name} is recorded slower than 1 Hz. Set the head unit to 1-second recording (not smart recording), or lag estimates will be coarse.`);
+  }
+
+  const DEFAULTS = { align: false, maxOffsetH: 26, maxLag: 30, window: 30, cv: 0.08, minPower: 60, minCadence: 30 };
+
+  /** ref/test/(ref2,test2): activity objects. Returns a result object including text summary. */
+  function compare(ref, test, ref2, test2, userOpts) {
+    const o = Object.assign({}, DEFAULTS, userOpts || {});
+    const lines = ['POWER METER COMPARISON', '======================'];
+    describe(ref, 'Trainer', lines);
+    describe(test, 'Crank  ', lines);
+    lines.push('', '=== TIMING ===');
+    const s1 = findShift(ref, test, o, lines);
+    lines.push(`Best alignment: crank timestamps are ${sg(s1.total, 2)} s relative to trainer (fine-alignment correlation ${fx(s1.rmax, 3)})`);
+    lines.push('   Positive = crank data arrives/is stamped later. This number is timezone (if any) + clock offset + device lag, all combined.');
+    if (s1.rmax < 0.8) lines.push('   WARNING: low correlation. Are these files from the same session?');
+    if (Math.abs(Math.abs(s1.fine) - o.maxLag) < 0.5) lines.push('   WARNING: peak is at the edge of the search range; increase max lag.');
+    const out = { opts: o, shift1: s1, relLag: null, clockOffset: null, shift2: null };
+    if (ref2 && test2) {
+      const s2 = findShift(ref2, test2, o, lines, 'Swapped session: ');
+      out.shift2 = s2;
+      out.relLag = (s1.total + s2.total) / 2;
+      out.clockOffset = (s1.total - s2.total) / 2;
+      lines.push('', `Swapped session total shift: ${sg(s2.total, 2)} s (correlation ${fx(s2.rmax, 3)})`,
+        `Crank lag relative to trainer (clock offset cancelled): ${sg(out.relLag, 2)} s`,
+        `Timestamp offset between head units (timezone + clock; unit recording the crank in session 1 minus the one recording the trainer): ${sg(out.clockOffset, 2)} s`,
+        '   Assumes the head units add the same delay to either sensor type, and that the lag is the same in both sessions.');
+    } else {
+      lines.push('   To separate the two, repeat with the head units swapped and add the second session.');
+    }
+    const a = analyse(ref, test, s1.total, o, lines);
+    lines.push('', 'Reading the numbers: a crank meter usually reads a little above a rear-wheel trainer because of drivetrain loss, so look first at whether the ratio is constant across power, cadence and time. Nominal specs are +/-1% (crank) and +/-2% (trainer), so differences within about 3% are not distinguishable without a third reference.');
+    out.analysis = a;
+    out.text = lines.join('\n');
+    return out;
+  }
+
+  function windowsCsv(W) {
+    const cols = ['start_s', 'elapsed_min', 'ref_w', 'test_w', 'ratio', 'cadence', 'cv_ref', 'cv_test'];
+    return [cols.join(',')].concat(W.map((w) => cols.map((c) => (isNum(w[c]) ? w[c] : '')).join(','))).join('\n') + '\n';
+  }
+
+  return { decodeFit, decodeCsv, loadActivity, cleanActivity, resample, estimateShift, coarseAlign, alignedSeries,
+           buildWindows, analyse, compare, windowsCsv, median, quantile, mean, DEFAULTS, pct, sg, fx };
+});
+
+</script>
+<script>
+/* app.js - UI and charts for the power meter check. Depends on core.js (window.PC). */
+(function () {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const $ = (id) => document.getElementById(id);
+  const isNum = Number.isFinite;
+
+  /* ------------------------------------------------------------------ SVG helpers */
+  function svgEl(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function niceTicks(lo, hi, n) {
+    n = n || 5;
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), norm = raw / mag;
+    const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+    const out = [];
+    for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toFixed(12));
+    return { ticks: out, step };
+  }
+  const tickFmt = (step) => { const d = Math.min(6, Math.max(0, -Math.floor(Math.log10(step)))); return (v) => v.toFixed(d); };
+  function extent(arrs, padFrac, include) {
+    let lo = Infinity, hi = -Infinity;
+    for (const a of arrs) for (let i = 0; i < a.length; i++) if (isNum(a[i])) { if (a[i] < lo) lo = a[i]; if (a[i] > hi) hi = a[i]; }
+    (include || []).forEach((v) => { if (v < lo) lo = v; if (v > hi) hi = v; });
+    if (!isFinite(lo)) { lo = 0; hi = 1; }
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const p = (hi - lo) * (padFrac === undefined ? 0.06 : padFrac);
+    return [lo - p, hi + p];
+  }
+
+  /* ------------------------------------------------------------------ tooltip */
+  const tip = document.createElement('div');
+  tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+  document.body.appendChild(tip);
+  function showTip(evt, text) {
+    tip.textContent = text; tip.hidden = false;
+    const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = evt.clientX + pad, y = evt.clientY + pad;
+    if (x + w > window.innerWidth - 8) x = evt.clientX - w - pad;
+    if (y + h > window.innerHeight - 8) y = evt.clientY - h - pad;
+    tip.style.left = Math.max(4, x) + 'px'; tip.style.top = Math.max(4, y) + 'px';
+  }
+  const hideTip = () => { tip.hidden = true; };
+
+  /* ------------------------------------------------------------------ chart */
+  /* o: {title, xLabel, yLabel, x:[lo,hi], y:[lo,hi], items:[...], legend:[{label,color,dash}], desc, hover} */
+  function drawChart(host, o) {
+    const W = 600, H = 340, m = { l: 60, r: 18, t: 12, b: 48 };
+    const pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const sx = (v) => m.l + ((v - o.x[0]) / (o.x[1] - o.x[0])) * pw;
+    const sy = (v) => m.t + ph - ((v - o.y[0]) / (o.y[1] - o.y[0])) * ph;
+
+    const fig = document.createElement('figure');
+    fig.className = 'chart';
+    const cap = document.createElement('figcaption');
+    cap.textContent = o.title;
+    fig.appendChild(cap);
+    if (o.legend && o.legend.length) {
+      const lg = document.createElement('div'); lg.className = 'legend';
+      o.legend.forEach((l) => {
+        const s = document.createElement('span');
+        const sw = document.createElement('i'); sw.style.background = l.color; if (l.line) sw.className = 'line';
+        s.appendChild(sw); s.appendChild(document.createTextNode(l.label)); lg.appendChild(s);
+      });
+      fig.appendChild(lg);
+    }
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.desc || o.title });
+    fig.appendChild(svg);
+
+    const xt = niceTicks(o.x[0], o.x[1], 6), yt = niceTicks(o.y[0], o.y[1], 5);
+    const xf = tickFmt(xt.step), yf = tickFmt(yt.step);
+    yt.ticks.forEach((v) => {
+      svgEl('line', { x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v), class: 'grid' }, svg);
+      const t = svgEl('text', { x: m.l - 8, y: sy(v) + 4, class: 'tick', 'text-anchor': 'end' }, svg); t.textContent = yf(v);
+    });
+    xt.ticks.forEach((v) => {
+      const t = svgEl('text', { x: sx(v), y: H - m.b + 18, class: 'tick', 'text-anchor': 'middle' }, svg); t.textContent = xf(v);
+    });
+    svgEl('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, class: 'axis' }, svg);
+    const xl = svgEl('text', { x: m.l + pw / 2, y: H - 6, class: 'axlabel', 'text-anchor': 'middle' }, svg); xl.textContent = o.xLabel;
+    const yl = svgEl('text', { transform: `translate(14 ${m.t + ph / 2}) rotate(-90)`, class: 'axlabel', 'text-anchor': 'middle' }, svg); yl.textContent = o.yLabel;
+
+    const clip = 'clip' + Math.random().toString(36).slice(2);
+    const cp = svgEl('clipPath', { id: clip }, svg);
+    svgEl('rect', { x: m.l, y: m.t, width: pw, height: ph }, cp);
+    const plot = svgEl('g', { 'clip-path': `url(#${clip})` }, svg);
+
+    for (const it of o.items) {
+      if (it.kind === 'ref') {
+        svgEl('line', { x1: sx(it.x1), y1: sy(it.y1), x2: sx(it.x2), y2: sy(it.y2), class: 'ref' }, plot);
+      } else if (it.kind === 'vline') {
+        svgEl('line', { x1: sx(it.x), x2: sx(it.x), y1: m.t, y2: m.t + ph, class: 'vline', style: 'stroke:' + it.color }, plot);
+      } else if (it.kind === 'line') {
+        let d = '', pen = false;
+        for (let i = 0; i < it.x.length; i++) {
+          if (!isNum(it.y[i])) { pen = false; continue; }
+          d += (pen ? 'L' : 'M') + sx(it.x[i]).toFixed(1) + ' ' + sy(it.y[i]).toFixed(1);
+          pen = true;
+        }
+        svgEl('path', { d, class: 'series', style: 'stroke:' + it.color }, plot);
+      } else if (it.kind === 'points') {
+        const g = svgEl('g', {}, svg);
+        for (let i = 0; i < it.x.length; i++) {
+          if (!isNum(it.x[i]) || !isNum(it.y[i])) continue;
+          const cx = sx(it.x[i]), cy = sy(it.y[i]);
+          svgEl('circle', { cx, cy, r: 4.5, class: 'dot', style: 'fill:' + it.color }, g);
+          const hit = svgEl('circle', { cx, cy, r: 11, fill: 'transparent' }, g);
+          const text = it.tip(i);
+          hit.addEventListener('mousemove', (e) => showTip(e, text));
+          hit.addEventListener('mouseleave', hideTip);
+        }
+      }
+    }
+    if (o.refLabel) {
+      const t = svgEl('text', { x: sx(o.refLabel.x), y: sy(o.refLabel.y) - 6, class: 'tick' }, svg); t.textContent = o.refLabel.text;
+    }
+
+    if (o.hover) { // crosshair + tooltip on a shared x grid
+      const cross = svgEl('line', { y1: m.t, y2: m.t + ph, class: 'cross', visibility: 'hidden' }, svg);
+      const ov = svgEl('rect', { x: m.l, y: m.t, width: pw, height: ph, fill: 'transparent' }, svg);
+      const hx = o.hover.x;
+      ov.addEventListener('mousemove', (e) => {
+        const r = svg.getBoundingClientRect();
+        const xv = o.x[0] + (((e.clientX - r.left) / r.width) * W - m.l) / pw * (o.x[1] - o.x[0]);
+        let lo = 0, hi = hx.length - 1;
+        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (hx[mid] < xv) lo = mid; else hi = mid; }
+        const i = Math.abs(hx[lo] - xv) < Math.abs(hx[hi] - xv) ? lo : hi;
+        cross.setAttribute('x1', sx(hx[i])); cross.setAttribute('x2', sx(hx[i])); cross.setAttribute('visibility', 'visible');
+        showTip(e, o.hover.xfmt(hx[i]) + '\n' + o.hover.rows.map((rw) => rw.label + ': ' + (isNum(rw.y[i]) ? rw.y[i].toFixed(0) + ' W' : 'no data')).join('\n'));
+      });
+      ov.addEventListener('mouseleave', () => { hideTip(); cross.setAttribute('visibility', 'hidden'); });
+    }
+    host.appendChild(fig);
+  }
+
+  /* ------------------------------------------------------------------ rendering */
+  const C1 = 'var(--series-1)', C2 = 'var(--series-2)';
+  const pctStr = (r) => PC.sg(PC.pct(r), 2) + '%';
+
+  function tile(label, value, sub) {
+    const d = document.createElement('div'); d.className = 'tile';
+    d.innerHTML = '<div class="tl"></div><div class="tv"></div><div class="ts"></div>';
+    d.children[0].textContent = label; d.children[1].textContent = value; d.children[2].textContent = sub;
+    return d;
+  }
+
+  function residualShift(total) {
+    if (Math.abs(total) > 60) {
+      const near = Math.round(total / 1800) * 1800;
+      if (Math.abs(total - near) < 15) return { value: total - near, tz: near / 3600 };
+    }
+    return { value: total, tz: 0 };
+  }
+
+  function render(res) {
+    $('results').hidden = false;
+    const a = res.analysis, st = a.stats, W = a.windows;
+    const tiles = $('tiles'); tiles.innerHTML = '';
+
+    if (st) {
+      tiles.appendChild(tile('Crank vs trainer', pctStr(st.median),
+        `median of ${st.n} steady windows (${st.pmin.toFixed(0)}-${st.pmax.toFixed(0)} W)`));
+      const consistent = st.fit ? (Math.abs(st.fit.slope / st.median - 1) > 0.01 ? 'Varies with power' : 'Constant offset') : 'Not enough power range';
+      tiles.appendChild(tile('Shape of the difference', consistent,
+        `window-to-window scatter ${(st.sd * 100).toFixed(2)}% (1 SD)`));
+    } else {
+      tiles.appendChild(tile('Crank vs trainer', 'No result', 'fewer than 3 steady windows; see the report below'));
+    }
+    if (res.relLag !== null) {
+      tiles.appendChild(tile('Crank lag vs trainer', PC.sg(res.relLag, 2) + ' s', 'clock and timezone offsets removed using both sessions'));
+    } else {
+      const rs = residualShift(res.shift1.total);
+      tiles.appendChild(tile('Timestamp shift', PC.sg(rs.value, 2) + ' s',
+        (rs.tz ? `after removing ${PC.sg(rs.tz, 1)} h timezone; ` : '') + 'includes clock offset, so not yet pure lag'));
+    }
+    const p5 = a.peaks.find((p) => p.d === 5);
+    if (p5 && isNum(p5.ratio)) tiles.appendChild(tile('Best 5 s power', pctStr(p5.ratio), `trainer ${p5.ref.toFixed(0)} W, crank ${p5.test.toFixed(0)} W`));
+
+    const note = $('read-note');
+    note.textContent = st
+      ? `The crank reads ${Math.abs(PC.pct(st.median)).toFixed(2)}% ${st.median >= 1 ? 'above' : 'below'} the trainer. A crank meter normally reads a little above a rear-wheel trainer because of drivetrain loss, and the two nominal specs (±1% and ±2%) together allow about ±3%, so what matters most is whether the difference stays constant across power, cadence and time.`
+      : 'Not enough steady-state data for an accuracy figure. Include steady blocks of 3-5 minutes, or relax the window settings.';
+
+    /* charts */
+    const grid = $('charts'); grid.innerHTML = '';
+    const S = a.S, mins = Array.from(S.tg, (t) => (t - S.tg[0]) / 60);
+    drawChart(grid, {
+      title: 'Power, time-aligned', xLabel: 'Elapsed (min)', yLabel: 'Power (W)',
+      x: [0, mins[mins.length - 1]], y: extent([S.pRef, S.pTest], 0.04, [0]),
+      items: [{ kind: 'line', x: mins, y: S.pRef, color: C1 }, { kind: 'line', x: mins, y: S.pTest, color: C2 }],
+      legend: [{ label: 'Trainer (reference)', color: C1, line: true }, { label: 'Crank (tested), time-aligned', color: C2, line: true }],
+      desc: 'Line chart of trainer and crank power over the session after time alignment.',
+      hover: { x: mins, xfmt: (v) => v.toFixed(2) + ' min', rows: [{ label: 'Trainer', y: S.pRef }, { label: 'Crank', y: S.pTest }] }
+    });
+    const f = res.shift1;
+    drawChart(grid, {
+      title: 'Fine alignment: correlation vs shift', xLabel: 'Residual shift of crank vs trainer (s)', yLabel: 'Correlation',
+      x: [f.lags[0], f.lags[f.lags.length - 1]], y: extent([f.r], 0.06),
+      items: [{ kind: 'line', x: Array.from(f.lags), y: Array.from(f.r), color: C1 }, { kind: 'vline', x: f.fine, color: C2 }],
+      legend: [{ label: 'Correlation', color: C1, line: true }, { label: 'Best residual shift ' + PC.sg(f.fine, 2) + ' s', color: C2, line: true }],
+      desc: 'Correlation between the two power traces as the crank trace is shifted in time; the peak marks the best alignment.',
+      hover: { x: Array.from(f.lags), xfmt: (v) => 'shift ' + v.toFixed(1) + ' s', rows: [] }
+    });
+    if (W.length) {
+      const rw = W.map((w) => w.ref_w), tw = W.map((w) => w.test_w), ra = W.map((w) => w.ratio);
+      const lim = Math.max(...rw, ...tw) * 1.06;
+      const tipFor = (i) => `Trainer ${W[i].ref_w.toFixed(0)} W\nCrank ${W[i].test_w.toFixed(0)} W\nRatio ${W[i].ratio.toFixed(4)}\nCadence ${isNum(W[i].cadence) ? W[i].cadence.toFixed(0) + ' rpm' : 'n/a'}\nat ${W[i].elapsed_min.toFixed(1)} min`;
+      drawChart(grid, {
+        title: 'Steady-state window means', xLabel: 'Trainer (W)', yLabel: 'Crank (W)',
+        x: [0, lim], y: [0, lim],
+        items: [{ kind: 'ref', x1: 0, y1: 0, x2: lim, y2: lim }, { kind: 'points', x: rw, y: tw, color: C2, tip: tipFor }],
+        legend: [{ label: 'Windows (crank)', color: C2 }], refLabel: { x: lim * 0.88, y: lim * 0.88 * 0.86, text: '1:1 line' },
+        desc: 'Scatter of crank power against trainer power for steady windows, with a 1 to 1 reference line.'
+      });
+      const ry = extent([ra], 0.12, [1]);
+      const ratioChart = (title, xs, xLabel) => {
+        const xd = extent([xs], 0.06);
+        drawChart(grid, {
+          title, xLabel, yLabel: 'Ratio (crank / trainer)', x: xd, y: ry,
+          items: [{ kind: 'ref', x1: xd[0], y1: 1, x2: xd[1], y2: 1 }, { kind: 'points', x: xs, y: ra, color: C2, tip: tipFor }],
+          legend: [{ label: 'Windows (dotted line = ratio 1.0)', color: C2 }], desc: title
+        });
+      };
+      ratioChart('Ratio vs power', rw, 'Trainer (W)');
+      if (W.some((w) => isNum(w.cadence))) ratioChart('Ratio vs cadence', W.map((w) => w.cadence), 'Cadence (rpm)');
+      ratioChart('Ratio vs time (drift)', W.map((w) => w.elapsed_min), 'Elapsed (min)');
+    }
+
+    /* text, table, downloads */
+    $('report').textContent = res.text;
+    const tb = $('wtable').querySelector('tbody'); tb.innerHTML = '';
+    W.forEach((w) => {
+      const tr = document.createElement('tr');
+      [w.elapsed_min.toFixed(1), w.ref_w.toFixed(0), w.test_w.toFixed(0), w.ratio.toFixed(4), isNum(w.cadence) ? w.cadence.toFixed(0) : '', (w.cv_ref * 100).toFixed(1), (w.cv_test * 100).toFixed(1)]
+        .forEach((v) => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+    const link = (id, name, text, mime) => {
+      const a = $(id); if (a._url) URL.revokeObjectURL(a._url);
+      a._url = URL.createObjectURL(new Blob([text], { type: mime })); a.href = a._url; a.download = name;
+    };
+    link('dl-summary', 'summary.txt', res.text + '\n', 'text/plain');
+    link('dl-windows', 'windows.csv', PC.windowsCsv(W), 'text/csv');
+    $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* ------------------------------------------------------------------ controls */
+  function setStatus(msg, isError) {
+    const s = $('status'); s.textContent = (isError ? 'Error: ' : '') + msg; s.className = isError ? 'err' : '';
+  }
+  async function readAct(inputId, label) {
+    const f = $(inputId).files[0];
+    if (!f) return null;
+    try { return PC.loadActivity(f.name, await f.arrayBuffer()); }
+    catch (e) { throw new Error(`${label} (${f.name}): ${e.message}`); }
+  }
+  const num = (id, fallback) => { const v = parseFloat($(id).value); return isNum(v) ? v : fallback; };
+
+  async function run() {
+    $('run').disabled = true;
+    try {
+      setStatus('Reading files...');
+      if (!$('f-ref').files[0] || !$('f-test').files[0]) throw new Error('Choose both the trainer file and the crank file.');
+      const [ref, test, ref2, test2] = [await readAct('f-ref', 'Trainer file'), await readAct('f-test', 'Crank file'),
+        await readAct('f-ref2', 'Swapped-session trainer file'), await readAct('f-test2', 'Swapped-session crank file')];
+      if ((ref2 === null) !== (test2 === null)) throw new Error('For the swapped session, choose both files or neither.');
+      setStatus('Comparing...');
+      await new Promise((r) => setTimeout(r, 30)); // let the status paint
+      const res = PC.compare(ref, test, ref2, test2, {
+        align: $('o-align').checked, maxOffsetH: num('o-maxoff', 26), maxLag: num('o-maxlag', 30),
+        window: Math.round(num('o-window', 30)), cv: num('o-cv', 8) / 100, minPower: num('o-minpower', 60), minCadence: num('o-mincad', 30)
+      });
+      render(res);
+      setStatus('Done.');
+    } catch (e) {
+      setStatus(e.message, true);
+      console.error(e);
+    } finally { $('run').disabled = false; }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    $('run').addEventListener('click', run);
+    window.__pcRun = run; // handy for automated tests
+  });
+})();
+
+</script>
+</body>
+</html>
